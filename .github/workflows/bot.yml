@@ -1,0 +1,49 @@
+name: Run RoboClass bot
+
+on:
+  workflow_dispatch:        # فقط با دکمه‌ی دستی اجرا می‌شود
+
+# فقط یک نمونه از ربات هم‌زمان؛ دو نمونه با یک توکن به هم خطای Conflict می‌دهند
+concurrency:
+  group: roboclass-bot
+  cancel-in-progress: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355     # سقف هر job در گیت‌هاب ۶ ساعت است
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # برگرداندن دیتابیس اجرای قبلی (اگر باشد)
+      - name: Restore database
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: db-${{ github.run_id }}
+          restore-keys: db-
+
+      - name: Run bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TEACHER_IDS: ${{ secrets.TEACHER_IDS }}
+          DB_PATH: ${{ github.workspace }}/data/homework.db
+        run: |
+          mkdir -p data
+          # بعد از ۵ ساعت و ۴۵ دقیقه خودش تمیز متوقف می‌شود تا دیتابیس ذخیره شود
+          timeout 20700 python homework_bot.py || true
+
+      # ذخیره‌ی دیتابیس (حتی اگر دستی Cancel کنید)
+      - name: Save database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: db-${{ github.run_id }}
